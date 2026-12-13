@@ -1,0 +1,40 @@
+#!/bin/sh /etc/rc.common
+# SPDX-License-Identifier: GPL-2.0-only
+# SMP IRQ affinity and dual-core RPS tuning for Skyworth SK-D849N (ZX279133 + MT7916AN)
+
+START=95
+
+set_irq_affinity() {
+	local pattern="$1"
+	local mask="$2"
+	local irq
+
+	for irq in $(awk -v pat="$pattern" '$0 ~ pat { gsub(":", "", $1); print $1 }' /proc/interrupts); do
+		[ -w "/proc/irq/${irq}/smp_affinity" ] && echo "$mask" > "/proc/irq/${irq}/smp_affinity" 2>/dev/null
+	done
+}
+
+apply_rps() {
+	local f
+
+	for f in \
+		/sys/class/net/lan*/queues/rx-*/rps_cpus \
+		/sys/class/net/pon/queues/rx-*/rps_cpus \
+		/sys/class/net/phy*/queues/rx-*/rps_cpus
+	do
+		[ -w "$f" ] && echo 3 > "$f" 2>/dev/null
+	done
+}
+
+start() {
+	[ -r /tmp/sysinfo/board_name ] || return 0
+	[ "$(cat /tmp/sysinfo/board_name 2>/dev/null)" = "skyworth,sk-d849n" ] || return 0
+
+	# Keep Ethernet and MT7916 MSI IRQ on CPU0 to avoid DW-PCI-MSI cross-core jitter,
+	# and move the high-rate MT7916 HIF GICv3 SPI IRQ onto CPU1.
+	set_irq_affinity '19000000\.ethernet$' 1
+	set_irq_affinity 'mt7915e$' 1
+	set_irq_affinity 'mt7915e-hif$' 2
+
+	apply_rps
+}
