@@ -36,3 +36,10 @@ CONFIG_PACKAGE_luci-theme-argon=y
 # 依赖(luci-base/rpcd/ucode/nftables/ip-full/curl/jsonfilter 等)由 make defconfig 自动带入。
 # 默认配置 enabled=0,刷机后需在 LuCI 里手动启用并配置代理节点。
 CONFIG_PACKAGE_luci-app-flowproxy=y
+
+# --- Mesh (ZWRT 自有 EasyMesh,上游 next 内置,非默认包,显式启用) ---
+# 包路径: package/zte/luci-app-zte-mesh(v3.0.0) + zte-meshd(v3.0.0 守护进程)。
+# 基于 IEEE 1905.1,后端 mt76 适配你的 MT7916。
+# 依赖(luci-base/rpcd-mod-ucode/zte-meshd)由 make defconfig 自动带入,只需写 app 一行。
+# 注意:Mesh 通常需 2 台以上设备组网才有意义;单台使用时可开启但不发挥作用。
+CONFIG_PACKAGE_luci-app-zte-mesh=y
