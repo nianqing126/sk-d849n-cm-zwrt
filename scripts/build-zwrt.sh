@@ -86,6 +86,36 @@ else
     echo "    WARN: interfaces.js not found or upstream changed; skip patch (cosmetic only, safe)"
 fi
 
+# SK-D849N: append the build date/time to the END of LuCI "Firmware Version".
+# The value is rendered in luci-mod-status include/10_system.js as:
+#   [firmware, luciversion.branch].filter(Boolean).join(' / ')
+# which yields the original two-line text. Appending after that join keeps
+# every original field intact and only adds " (Build ...)" at the very end.
+# Cosmetic only - does not touch network/WoE/config.
+echo "==> Appending build date/time to LuCI Firmware Version..."
+STATUS_JS="$WORK_DIR/feeds/luci/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/10_system.js"
+BUILD_STAMP="$(TZ=Asia/Shanghai date '+%Y-%m-%d %H:%M') CST"
+if [ -f "$STATUS_JS" ]; then
+    STATUS_JS="$STATUS_JS" BUILD_STAMP="$BUILD_STAMP" python3 - <<'PY'
+import os
+p = os.environ["STATUS_JS"]
+stamp = os.environ["BUILD_STAMP"]
+with open(p, encoding="utf-8") as f:
+    s = f.read()
+needle = "[firmware, luciversion.branch].filter(Boolean).join(' / ')"
+replacement = needle + " + ' (Build %s)'" % stamp
+if needle in s:
+    s = s.replace(needle, replacement, 1)
+    with open(p, "w", encoding="utf-8") as f:
+        f.write(s)
+    print("    OK: firmware version now ends with (Build %s)" % stamp)
+else:
+    print("    WARN: 10_system.js render pattern not found; skip (cosmetic only)")
+PY
+else
+    echo "    WARN: 10_system.js not found; skip build date append (cosmetic only)"
+fi
+
 echo "==> Configuring skyworth_sk-d849n..."
 cp "$ROOT_DIR/zwrt/defconfig" .config
 rm -rf tmp
