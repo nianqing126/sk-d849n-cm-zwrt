@@ -8,6 +8,19 @@ on:
   #   branches: [ main ]
   workflow_dispatch:
     inputs:
+      zwrt_ref:
+        description: 'ZWRT 基线（pinned=锁定稳定版 d3e73022 / latest=next 分支最新 / 也可直接填 commit SHA 或分支名）'
+        required: true
+        default: 'pinned'
+        type: choice
+        options:
+          - pinned
+          - latest
+          - master
+      custom_ref:
+        description: '自定义基线：留空=用上面的下拉选择；填写=优先用它（任意 commit SHA / 分支 / tag，例如 2f5be3ca 或 fix/woe）'
+        required: false
+        default: ''
       version:
         description: '版本号（用于固件包与 Release 名称，如 v3.0.2-20261213）'
         required: true
@@ -57,7 +70,10 @@ jobs:
             zwrt-dl-
 
       - name: Build ZWRT Linux 7.3.7 firmware for SK-D849N
+        env:
+          ZWRT_REF: ${{ inputs.custom_ref != '' && inputs.custom_ref || inputs.zwrt_ref }}
         run: |
+          echo "==> Selected ZWRT baseline ref: $ZWRT_REF"
           chmod +x scripts/build-zwrt.sh
           ./scripts/build-zwrt.sh
 
@@ -76,8 +92,11 @@ jobs:
           Kernel    : Linux 7.3.7
           Target    : zte/zx279133 (Skyworth SK-D849N)
           Features  : WOE/WED offload, IPTV, SQM, UPnP, dual-core IRQ/RPS tuning
+          ZWRT Base : $(grep '^ZWRT_COMMIT=' out/BASELINE.txt | cut -d= -f2 | cut -c1-12) ($ZWRT_REF)
           EOF
           cp out/VERSION.txt out/CHANGELOG.txt
+        env:
+          ZWRT_REF: ${{ inputs.custom_ref != '' && inputs.custom_ref || inputs.zwrt_ref }}
 
       - name: Refresh SHA256SUMS (include version & changelog)
         run: |
@@ -87,7 +106,8 @@ jobs:
             sk-d849n-zwrt-sysupgrade.bin \
             sk-d849n-zwrt.manifest \
             VERSION.txt \
-            CHANGELOG.txt > SHA256SUMS
+            CHANGELOG.txt \
+            BASELINE.txt > SHA256SUMS
 
       - name: Upload build artifacts
         uses: actions/upload-artifact@v4
@@ -99,6 +119,7 @@ jobs:
             out/sk-d849n-zwrt.manifest
             out/VERSION.txt
             out/CHANGELOG.txt
+            out/BASELINE.txt
             out/SHA256SUMS
 
       - name: Create/Update GitHub Release
@@ -127,4 +148,5 @@ jobs:
             out/sk-d849n-zwrt.manifest
             out/VERSION.txt
             out/CHANGELOG.txt
+            out/BASELINE.txt
             out/SHA256SUMS
