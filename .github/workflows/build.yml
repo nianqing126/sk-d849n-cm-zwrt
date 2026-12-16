@@ -81,6 +81,7 @@ jobs:
         env:
           FW_VERSION: ${{ inputs.version }}
           FW_CHANGELOG: ${{ inputs.changelog }}
+          ZWRT_REF: ${{ inputs.custom_ref != '' && inputs.custom_ref || inputs.zwrt_ref }}
         run: |
           cat > out/VERSION.txt <<EOF
           SK-D849N ZWRT Firmware
@@ -95,8 +96,6 @@ jobs:
           ZWRT Base : $(grep '^ZWRT_COMMIT=' out/BASELINE.txt | cut -d= -f2 | cut -c1-12) ($ZWRT_REF)
           EOF
           cp out/VERSION.txt out/CHANGELOG.txt
-        env:
-          ZWRT_REF: ${{ inputs.custom_ref != '' && inputs.custom_ref || inputs.zwrt_ref }}
 
       - name: Refresh SHA256SUMS (include version & changelog)
         run: |
