@@ -7,22 +7,58 @@ WORK_DIR="${WORK_DIR:-$ROOT_DIR/build/zwrt}"
 OUT_DIR="${OUT_DIR:-$ROOT_DIR/out}"
 
 ZWRT_REPO="${ZWRT_REPO:-https://github.com/fxfall/ZWRT.git}"
-ZWRT_COMMIT="${ZWRT_COMMIT:-d3e73022c7eadf5e5f6b7bc523175f0337638af0}"
+# ZWRT_REF selects which upstream baseline to build:
+#   pinned  -> the locked, known-good commit below (default, reproducible)
+#   latest  -> the current HEAD of the default 'next' branch
+#   <other> -> any commit SHA / branch / tag you pass explicitly
+# ZWRT_COMMIT is kept as the pinned value and as a manual override.
+ZWRT_PINNED_COMMIT="d3e73022c7eadf5e5f6b7bc523175f0337638af0"
+ZWRT_REF="${ZWRT_REF:-pinned}"
 JOBS="${JOBS:-$(nproc)}"
 
 mkdir -p "$(dirname "$WORK_DIR")" "$OUT_DIR"
 
 if [ ! -d "$WORK_DIR/.git" ]; then
-    echo "==> Initializing ZWRT repo ($ZWRT_COMMIT)..."
+    echo "==> Initializing ZWRT repo..."
     mkdir -p "$WORK_DIR"
     git -C "$WORK_DIR" init
     git -C "$WORK_DIR" remote add origin "$ZWRT_REPO"
 fi
 
-echo "==> Checking out pinned ZWRT commit $ZWRT_COMMIT..."
-git -C "$WORK_DIR" fetch origin --tags
+# Fetch all branches + tags (full history not needed; refs must be available).
+echo "==> Fetching ZWRT refs from $ZWRT_REPO ..."
+git -C "$WORK_DIR" fetch origin --tags '+refs/heads/*:refs/remotes/origin/*'
+
+# Resolve the requested ref into a concrete commit.
+case "$ZWRT_REF" in
+  pinned|lock|locked)
+    ZWRT_COMMIT="$ZWRT_PINNED_COMMIT"
+    echo "==> Baseline: PINNED commit $ZWRT_COMMIT"
+    ;;
+  latest|next)
+    ZWRT_COMMIT="$(git -C "$WORK_DIR" rev-parse refs/remotes/origin/next)"
+    echo "==> Baseline: LATEST next HEAD $ZWRT_COMMIT"
+    ;;
+  master)
+    ZWRT_COMMIT="$(git -C "$WORK_DIR" rev-parse refs/remotes/origin/master)"
+    echo "==> Baseline: master HEAD $ZWRT_COMMIT"
+    ;;
+  *)
+    # Explicit commit / branch / tag supplied by the caller.
+    ZWRT_COMMIT="${ZWRT_COMMIT:-$ZWRT_REF}"
+    echo "==> Baseline: CUSTOM ref $ZWRT_COMMIT"
+    ;;
+esac
+
+echo "==> Checking out ZWRT commit $ZWRT_COMMIT ..."
 git -C "$WORK_DIR" checkout -f "$ZWRT_COMMIT"
 git -C "$WORK_DIR" clean -fd -e dl -e .ccache
+
+# Record the exact baseline used into out/ for traceability.
+mkdir -p "$OUT_DIR"
+echo "ZWRT_REF=$ZWRT_REF" > "$OUT_DIR/BASELINE.txt"
+echo "ZWRT_COMMIT=$ZWRT_COMMIT" >> "$OUT_DIR/BASELINE.txt"
+git -C "$WORK_DIR" log -1 --format='ZWRT_DATE=%cI%nZWRT_SUBJECT=%s' >> "$OUT_DIR/BASELINE.txt"
 
 echo "==> Applying SK-D849N patches (tolerant: skip patches that no longer apply on next)..."
 for p in "$ROOT_DIR"/zwrt/patches/*.patch; do
