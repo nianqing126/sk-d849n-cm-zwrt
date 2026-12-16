@@ -27,7 +27,7 @@ esac
 
 [ "$(uci -q get network.lan.proto)" = "static" ] || exit 0
 
-uci -q set network.lan.ipaddr='192.168.10.1'
+uci -q set network.lan.ipaddr='192.168.20.1'
 uci -q set network.lan.netmask='255.255.255.0'
 
 uci -q set dhcp.lan.dhcpv4='server'
