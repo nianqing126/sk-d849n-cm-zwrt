@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Reproducible ZWRT (ImmortalWrt 25.12.1 + Linux 7.3.7) build script for Skyworth SK-D847N
+# Reproducible ZWRT (ImmortalWrt 25.12.1 + Linux 7.3.7) build script for Skyworth SK-D849N
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -24,7 +24,7 @@ git -C "$WORK_DIR" fetch origin --tags
 git -C "$WORK_DIR" checkout -f "$ZWRT_COMMIT"
 git -C "$WORK_DIR" clean -fd -e dl -e .ccache
 
-echo "==> Applying SK-D847N patches (tolerant: skip patches that no longer apply on next)..."
+echo "==> Applying SK-D849N patches (tolerant: skip patches that no longer apply on next)..."
 for p in "$ROOT_DIR"/zwrt/patches/*.patch; do
     [ -e "$p" ] || continue
     echo "    applying $(basename "$p")"
@@ -35,7 +35,7 @@ for p in "$ROOT_DIR"/zwrt/patches/*.patch; do
     fi
 done
 
-echo "==> Copying SK-D847N overlay files..."
+echo "==> Copying SK-D849N overlay files..."
 cp -a "$ROOT_DIR"/zwrt/overlay/. "$WORK_DIR/"
 
 # GitHub web-upload drops the executable bit. Restore +x for scripts that are
@@ -43,9 +43,9 @@ cp -a "$ROOT_DIR"/zwrt/overlay/. "$WORK_DIR/"
 echo "==> Restoring executable bits on overlay scripts..."
 SMP_BASE="$WORK_DIR/target/linux/zte/zx279133/base-files/etc"
 for f in \
-    "$SMP_BASE/hotplug.d/net/30-sk-d847n-rps" \
-    "$SMP_BASE/init.d/sk-d847n-smp" \
-    "$SMP_BASE/uci-defaults/99-sk-d847n-smp" \
+    "$SMP_BASE/hotplug.d/net/30-sk-d849n-rps" \
+    "$SMP_BASE/init.d/sk-d849n-smp" \
+    "$SMP_BASE/uci-defaults/99-sk-d849n-smp" \
     "$WORK_DIR/package/base-files/files/etc/init.d/boardjson-fix" \
     "$WORK_DIR/package/base-files/files/etc/uci-defaults/99-boardjson-fix"
 do
@@ -69,7 +69,7 @@ echo "==> Updating and installing feeds..."
 ./scripts/feeds update -a
 ./scripts/feeds install -a
 
-# SK-D847N LuCI cosmetic fix (2026-12-13):
+# SK-D849N LuCI cosmetic fix (2026-12-13):
 # The "Really switch protocol?" confirm button shows on every interface on
 # some mobile browsers. Root cause: interfaces.js builds the button's depends
 # against `uci.get(...proto)`, but the protocol dropdown falls back to
@@ -86,26 +86,67 @@ else
     echo "    WARN: interfaces.js not found or upstream changed; skip patch (cosmetic only, safe)"
 fi
 
-# SK-D847N: append the build date/time to the END of LuCI "Firmware Version".
+# SK-D849N: append the build date/time to the END of LuCI "Firmware Version".
 # The value is rendered in luci-mod-status include/10_system.js as:
 #   [firmware, luciversion.branch].filter(Boolean).join(' / ')
-# which yields the original two-line text from the screenshot. Appending after
-# that join keeps every original field intact and only adds " (Build ...)"
-# at the very end. Cosmetic only - does not touch network/WoE/config.
+# Appending after that join keeps every original field intact. Cosmetic only.
+# CHANGED 2026-12-16: replaced the python heredoc with a sed one-liner so the
+# script has NO here-document; web-upload truncation can no longer break bash
+# parsing (the root cause of the 12-16 build failure).
 echo "==> Appending build date/time to LuCI Firmware Version..."
 STATUS_JS="$WORK_DIR/feeds/luci/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/10_system.js"
 BUILD_STAMP="$(TZ=Asia/Shanghai date '+%Y-%m-%d %H:%M') CST"
-if [ -f "$STATUS_JS" ]; then
-    STATUS_JS="$STATUS_JS" BUILD_STAMP="$BUILD_STAMP" python3 - <<'PY'
-import os
-p = os.environ["STATUS_JS"]
-stamp = os.environ["BUILD_STAMP"]
-with open(p, encoding="utf-8") as f:
-    s = f.read()
-needle = "[firmware, luciversion.branch].filter(Boolean).join(' / ')"
-replacement = needle + " + ' (Build %s)'" % stamp
-if needle in s:
-    s = s.replace(needle, replacement, 1)
-    with open(p, "w", encoding="utf-8") as f:
-        f.write(s)
-  
+if [ -f "$STATUS_JS" ] && grep -q "\[firmware, luciversion.branch\]" "$STATUS_JS"; then
+    sed -i "s|\[firmware, luciversion\.branch\]\.filter(Boolean)\.join(' / ')|& + ' (Build $BUILD_STAMP)'|" "$STATUS_JS"
+    echo "    OK: firmware version now ends with (Build $BUILD_STAMP)"
+else
+    echo "    WARN: 10_system.js render pattern not found or file missing; skip (cosmetic only)"
+fi
+
+echo "==> Configuring skyworth_sk-d849n..."
+cp "$ROOT_DIR/zwrt/defconfig" .config
+rm -rf tmp
+make defconfig
+
+echo "==> Downloading sources..."
+make download -j8
+
+echo "==> Building ZWRT firmware with $JOBS jobs..."
+make -j"$JOBS" || make -j1 V=s
+
+BIN_DIR="$WORK_DIR/bin/targets/zte/zx279133"
+echo "==> Firmware files in $BIN_DIR:"
+ls -lh "$BIN_DIR"/* 2>/dev/null || true
+
+# next v3.0 renamed the distro to "ZWRT 25.12-SNAPSHOT", so image names no
+# longer start with "immortalwrt-". Match by suffix instead of hardcoded name.
+find_img() {
+    # $1 = glob pattern; fail clearly if nothing matched
+    local f
+    f=$(find "$BIN_DIR" -maxdepth 1 -type f -name "$1" | head -n1)
+    if [ -z "$f" ]; then
+        echo "ERROR: no file matching '$1' in $BIN_DIR" >&2
+        echo "Available files:" >&2
+        ls -1 "$BIN_DIR" >&2
+        return 1
+    fi
+    echo "$f"
+}
+
+cp "$(find_img '*-initramfs.itb')" \
+   "$OUT_DIR/sk-d849n-zwrt-initramfs.itb"
+cp "$(find_img '*-squashfs-sysupgrade.bin')" \
+   "$OUT_DIR/sk-d849n-zwrt-sysupgrade.bin"
+cp "$(find_img '*.manifest')" \
+   "$OUT_DIR/sk-d849n-zwrt.manifest"
+
+(
+    cd "$OUT_DIR"
+    sha256sum \
+        sk-d849n-zwrt-initramfs.itb \
+        sk-d849n-zwrt-sysupgrade.bin \
+        sk-d849n-zwrt.manifest > SHA256SUMS
+)
+
+echo "==> Build complete! Outputs in $OUT_DIR:"
+ls -lh "$OUT_DIR"
