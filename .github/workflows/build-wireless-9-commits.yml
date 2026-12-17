@@ -113,6 +113,11 @@ jobs:
       - name: Build ZWRT firmware @ ${{ matrix.short }}
         env:
           ZWRT_REF: ${{ matrix.sha }}
+          FW_VARIANT_ID: ${{ matrix.id }}
+          FW_VARIANT_SHORT: ${{ matrix.short }}
+          FW_VARIANT_SHA: ${{ matrix.sha }}
+          FW_VARIANT_TITLE: ${{ matrix.title }}
+          FW_VARIANT_DATE: ${{ matrix.date }}
         run: |
           echo "==> Variant ${{ matrix.id }} / ZWRT commit: $ZWRT_REF"
           echo "==> Title: ${{ matrix.title }}"

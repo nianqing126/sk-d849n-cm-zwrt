@@ -90,6 +90,23 @@ do
     fi
 done
 
+# Optional per-variant identity marker (used by the matrix workflow):
+# writes /etc/zwrt-variant into the firmware so a running device can be
+# traced back to the exact ZWRT commit.
+if [ -n "${FW_VARIANT_ID:-}" ]; then
+    VARIANT_FILE="$WORK_DIR/package/base-files/files/etc/zwrt-variant"
+    mkdir -p "$(dirname "$VARIANT_FILE")"
+    {
+        echo "VARIANT=${FW_VARIANT_ID}"
+        echo "COMMIT=${FW_VARIANT_SHA:-$ZWRT_COMMIT}"
+        echo "SHORT=${FW_VARIANT_SHORT:-}"
+        echo "COMMIT_DATE=${FW_VARIANT_DATE:-}"
+        echo "TITLE=${FW_VARIANT_TITLE:-}"
+        echo "BUILD_TIME=$(date -u '+%Y-%m-%d %H:%M:%S UTC')"
+    } > "$VARIANT_FILE"
+    echo "    variant marker: $VARIANT_FILE"
+fi
+
 # next already ships PCIe + pinctrl support (242-pci-zx279133-pcie.patch,
 # 110-pinctrl-zx279133.patch). The legacy overlay files below are duplicates
 # and would make the in-tree 242 patch fail ("pcie-zx279133.c already exists").
@@ -132,6 +149,9 @@ fi
 echo "==> Appending build date/time to LuCI Firmware Version..."
 STATUS_JS="$WORK_DIR/feeds/luci/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/10_system.js"
 BUILD_STAMP="$(TZ=Asia/Shanghai date '+%Y-%m-%d %H:%M') CST"
+if [ -n "${FW_VARIANT_ID:-}" ]; then
+    BUILD_STAMP="${BUILD_STAMP} · ${FW_VARIANT_ID}-${FW_VARIANT_SHORT:-}"
+fi
 if [ -f "$STATUS_JS" ] && grep -q "\[firmware, luciversion.branch\]" "$STATUS_JS"; then
     sed -i "s|\[firmware, luciversion\.branch\]\.filter(Boolean)\.join(' / ')|& + ' (Build $BUILD_STAMP)'|" "$STATUS_JS"
     echo "    OK: firmware version now ends with (Build $BUILD_STAMP)"
