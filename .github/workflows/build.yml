@@ -1,4 +1,4 @@
-name: Build SK-D849N ZWRT Firmware (Linux 7.3.7)
+name: Build SK-D849N-CM ZWRT Firmware (Linux 7.3.7)
 
 on:
   # push:
