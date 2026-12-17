@@ -1,0 +1,228 @@
+name: Build SK-D849N ZWRT - 9 Wireless Commits (Matrix)
+
+# 一次性并行编译 9 个「无线 / WOE 相关」ZWRT 提交，用于横向对比稳定性与性能。
+# 每个提交产出独立命名的固件：
+#   sk-d849n-zwrt-w01-558dbb5521-sysupgrade.bin / -initramfs.itb / .manifest ...
+# 手动触发：Actions -> 本工作流 -> Run workflow
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'GitHub Release 标签（9 个版本合并到一个 Release）'
+        required: false
+        default: 'wireless-9commits-20261217'
+      publish_release:
+        description: '构建完成后创建 GitHub Release（取消勾选则只上传 Actions artifacts）'
+        required: false
+        default: true
+        type: boolean
+
+permissions:
+  contents: write
+
+jobs:
+  build-wireless:
+    name: Build ${{ matrix.id }} ${{ matrix.short }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    strategy:
+      fail-fast: false          # 某个版本失败不影响其他 8 个
+      max-parallel: 9           # 9 个版本同时编译
+      matrix:
+        include:
+          - id: w01
+            short: 558dbb5521
+            sha: 558dbb5521afe941f24681e16a3c24173df23cb2
+            date: '2026-12-13 21:14'
+            title: 'mt76: mt7915: isolate 802.11s MESH_POINT from ZTE 0-CPU WOE'
+          - id: w02
+            short: b245a31032
+            sha: b245a3103201aec4c4713318cd8fddb9fa9ba53e
+            date: '2026-12-13 22:43'
+            title: 'base-files, wifi-scripts: serialize /etc/board.json updates and validate model/network (#218)'
+          - id: w03
+            short: 67b6314683
+            sha: 67b631468394aa6d0ad46f1a589e4d2e27eb5e3f
+            date: '2026-12-14 11:59'
+            title: 'mt76: fix RCU STA/VIF teardown skb UAF and harden ZTE WOE concurrency (#203)'
+          - id: w04
+            short: c61823adda
+            sha: c61823adda2e8ead22b3ec0c565c3bd4ea0ba79c
+            date: '2026-12-14 23:47'
+            title: 'zte, mt76: harden IDM RX page posting, WOE BA sync, and rapid WCID reuse (#228)'
+          - id: w05
+            short: b63660f05d
+            sha: b63660f05d0f7777f9363138843cc22bbe157e4c
+            date: '2026-12-15 00:10'
+            title: 'mt76, zte: re-enable CONFIG_MT76_LEDS on Linux 7.3 (phy0tpt/phy1tpt) and bind F7615MV30 WLAN LED'
+          - id: w06
+            short: 2f5be3caff
+            sha: 2f5be3caff86eef9bfb631d094a01632f905c887
+            date: '2026-12-15 12:40'
+            title: 'mt76: mt7915: fix ZTE WOE 0-CPU TX A-MPDU BA lockout and full-TID aggregation (#190)'
+          - id: w07
+            short: 38c5ff5ef4
+            sha: 38c5ff5ef49e7b6f57ac99f7b29ca8f1f258f0ae
+            date: '2026-12-15 12:40'
+            title: 'zte, mt76: harden MT7916 silicon contract & 0-CPU WOE token/TKPLA/DMA invariants'
+          - id: w08
+            short: 85b130b6fa
+            sha: 85b130b6fa00439f354bc17342e675c23a763970
+            date: '2026-12-15 12:40'
+            title: 'mt76, zte: fold PR #238 DBDC/WCID/WOE trap & OEM STA/BA order fixes with hardening (#228)'
+          - id: w09
+            short: c3ecf5b746
+            sha: c3ecf5b746094b7999aa29c7664b3610cce90aa0
+            date: '2026-12-15 18:40'
+            title: 'zte: pin mt76-tx kthreads across packet-steering reloads and fix fw4 hotplug race (#251)'
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Free disk space on runner
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          sudo docker image prune --all --force || true
+          df -h
+
+      - name: Install OpenWrt/ZWRT build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            ack antlr3 asciidoc autoconf automake autopoint binutils bison \
+            build-essential bzip2 ccache cmake cpio curl device-tree-compiler \
+            ecj fastjar flex gawk gettext gcc-multilib g++-multilib git gperf \
+            haveged help2man intltool lib32gcc-s1 libc6-dev-i386 libelf-dev \
+            libglib2.0-dev libgmp3-dev libltdl-dev libmpc-dev libmpfr-dev \
+            libncurses-dev libpython3-dev libreadline-dev libssl-dev libtool \
+            lrzsz msmtp nano ninja-build p7zip p7zip-full patch pkgconf \
+            python3 python3-pip python3-ply python3-docutils python3-pyelftools \
+            qemu-utils re2c rsync scons squashfs-tools subversion swig texinfo \
+            uglifyjs upx-ucl unzip vim wget xmlto xxd zlib1g-dev zstd
+
+      - name: Cache ZWRT downloads
+        uses: actions/cache@v4
+        with:
+          path: build/zwrt/dl
+          key: zwrt-dl-${{ hashFiles('scripts/build-zwrt.sh', 'zwrt/**') }}
+          restore-keys: |
+            zwrt-dl-
+
+      - name: Build ZWRT firmware @ ${{ matrix.short }}
+        env:
+          ZWRT_REF: ${{ matrix.sha }}
+        run: |
+          echo "==> Variant ${{ matrix.id }} / ZWRT commit: $ZWRT_REF"
+          echo "==> Title: ${{ matrix.title }}"
+          chmod +x scripts/build-zwrt.sh
+          ./scripts/build-zwrt.sh
+
+      - name: Rename firmware with variant id & commit hash
+        env:
+          VAR_ID: ${{ matrix.id }}
+          VAR_SHORT: ${{ matrix.short }}
+          VAR_SHA: ${{ matrix.sha }}
+          VAR_TITLE: ${{ matrix.title }}
+          VAR_DATE: ${{ matrix.date }}
+        run: |
+          set -euo pipefail
+          NAME="sk-d849n-zwrt-${VAR_ID}-${VAR_SHORT}"
+          mkdir -p dist
+          cp out/sk-d849n-zwrt-initramfs.itb            "dist/${NAME}-initramfs.itb"
+          cp out/sk-d849n-zwrt-sysupgrade.bin           "dist/${NAME}-sysupgrade.bin"
+          cp out/sk-d849n-zwrt.manifest                 "dist/${NAME}.manifest"
+          cp out/BASELINE.txt                           "dist/${NAME}-BASELINE.txt"
+
+          {
+            echo "SK-D849N ZWRT Firmware - Wireless Commit Variant"
+            echo "================================================"
+            echo "Variant   : ${VAR_ID}"
+            echo "ZWRT SHA  : ${VAR_SHA}"
+            echo "Short Hash: ${VAR_SHORT}"
+            echo "CommitDate: ${VAR_DATE}"
+            echo "Title     : ${VAR_TITLE}"
+            echo "BuildDate : $(date -u '+%Y-%m-%d %H:%M:%S UTC')"
+            echo "Kernel    : Linux 7.3.7"
+            echo "Target    : zte/zx279133 (Skyworth SK-D849N)"
+            echo "Features  : WOE/WED offload, IPTV, SQM, UPnP, dual-core IRQ/RPS tuning"
+            echo
+            cat out/BASELINE.txt
+          } > "dist/${NAME}-VERSION.txt"
+          cp "dist/${NAME}-VERSION.txt" "dist/${NAME}-CHANGELOG.txt"
+
+          (
+            cd dist
+            sha256sum \
+              "${NAME}-initramfs.itb" \
+              "${NAME}-sysupgrade.bin" \
+              "${NAME}.manifest" \
+              "${NAME}-VERSION.txt" \
+              "${NAME}-BASELINE.txt" > "${NAME}-SHA256SUMS"
+          )
+          ls -lh dist
+
+      - name: Upload variant artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: SK-D849N-ZWRT-${{ matrix.id }}-${{ matrix.short }}
+          path: dist/*
+          if-no-files-found: error
+
+  publish-release:
+    name: Publish Release (9 variants)
+    needs: build-wireless
+    if: ${{ inputs.publish_release == true }}
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Download all variant artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: SK-D849N-ZWRT-w*
+          path: dist
+          merge-multiple: true
+
+      - name: List release files
+        run: ls -lh dist
+
+      - name: Create/Update GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ inputs.release_tag }}
+          name: SK-D849N ZWRT 无线提交对比版（w01-w09）
+          body: |
+            ## SK-D849N ZWRT 无线 / WOE 提交对比版（9 个版本）
+
+            基于 `272deb42d7` 之后的 9 个无线相关提交分别编译，固件文件按 **编号 + 短哈希** 区分：
+            `sk-d849n-zwrt-<编号>-<短哈希>-sysupgrade.bin`（如 `sk-d849n-zwrt-w06-2f5be3caff-sysupgrade.bin`）。
+
+            | 编号 | 提交 | 时间 | 说明 | 固件前缀 |
+            | --- | --- | --- | --- | --- |
+            | w01 | `558dbb5521` | 2026-12-13 21:14 | mt76: mt7915: isolate 802.11s MESH_POINT from ZTE 0-CPU WOE | `sk-d849n-zwrt-w01-558dbb5521-*` |
+            | w02 | `b245a31032` | 2026-12-13 22:43 | base-files, wifi-scripts: serialize /etc/board.json updates and validate model/network (#218) | `sk-d849n-zwrt-w02-b245a31032-*` |
+            | w03 | `67b6314683` | 2026-12-14 11:59 | mt76: fix RCU STA/VIF teardown skb UAF and harden ZTE WOE concurrency (#203) | `sk-d849n-zwrt-w03-67b6314683-*` |
+            | w04 | `c61823adda` | 2026-12-14 23:47 | zte, mt76: harden IDM RX page posting, WOE BA sync, and rapid WCID reuse (#228) | `sk-d849n-zwrt-w04-c61823adda-*` |
+            | w05 | `b63660f05d` | 2026-12-15 00:10 | mt76, zte: re-enable CONFIG_MT76_LEDS on Linux 7.3 (phy0tpt/phy1tpt) and bind F7615MV30 WLAN LED | `sk-d849n-zwrt-w05-b63660f05d-*` |
+            | w06 | `2f5be3caff` | 2026-12-15 12:40 | mt76: mt7915: fix ZTE WOE 0-CPU TX A-MPDU BA lockout and full-TID aggregation (#190) | `sk-d849n-zwrt-w06-2f5be3caff-*` |
+            | w07 | `38c5ff5ef4` | 2026-12-15 12:40 | zte, mt76: harden MT7916 silicon contract & 0-CPU WOE token/TKPLA/DMA invariants | `sk-d849n-zwrt-w07-38c5ff5ef4-*` |
+            | w08 | `85b130b6fa` | 2026-12-15 12:40 | mt76, zte: fold PR #238 DBDC/WCID/WOE trap & OEM STA/BA order fixes with hardening (#228) | `sk-d849n-zwrt-w08-85b130b6fa-*` |
+            | w09 | `c3ecf5b746` | 2026-12-15 18:40 | zte: pin mt76-tx kthreads across packet-steering reloads and fix fw4 hotplug race (#251) | `sk-d849n-zwrt-w09-c3ecf5b746-*` |
+
+            ### 每个版本包含的文件
+            - `sk-d849n-zwrt-<编号>-<短哈希>-initramfs.itb`：首次刷机 / 救砖用内存镜像
+            - `sk-d849n-zwrt-<编号>-<短哈希>-sysupgrade.bin`：正式升级固件（不保留配置）
+            - `sk-d849n-zwrt-<编号>-<短哈希>.manifest`
+            - `sk-d849n-zwrt-<编号>-<短哈希>-VERSION.txt` / `-CHANGELOG.txt` / `-BASELINE.txt` / `-SHA256SUMS`
+
+            ### 说明
+            每个版本均为该 ZWRT 提交 + 本仓库 overlay / 调优脚本的完整构建，对应提交及其之前的所有改动都会包含
+            （即编号越大，累积的修复越多）。刷机请核对各自 `-SHA256SUMS`，不保留配置使用 `sysupgrade -n`。
+          files: |
+            dist/*-initramfs.itb
+            dist/*-sysupgrade.bin
+            dist/*.manifest
+            dist/*-VERSION.txt
+            dist/*-CHANGELOG.txt
+            dist/*-BASELINE.txt
+            dist/*-SHA256SUMS
