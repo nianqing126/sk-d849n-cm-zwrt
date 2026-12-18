@@ -25,7 +25,7 @@ on:
         required: false
         default: ''
       version:
-        description: '版本号（用于固件包与 Release 名称，如 v3.0.2-20261213）'
+        description: '版本号（用于固件文件名、固件包与 Release 名称，如 v3.0.2-20261213）'
         required: true
         default: 'v3.0.2'
       changelog:
@@ -42,6 +42,16 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Resolve firmware version
+        id: ver
+        env:
+          RAW_VERSION: ${{ inputs.version }}
+        run: |
+          V="${RAW_VERSION:-nightly-$(TZ=Asia/Shanghai date '+%Y%m%d-%H%M')}"
+          V="$(printf '%s' "$V" | sed 's/[^A-Za-z0-9._-]/_/g')"
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+          echo "Resolved firmware version: $V"
 
       - name: Free disk space on runner
         run: |
@@ -82,7 +92,7 @@ jobs:
 
       - name: Generate version & changelog file into firmware package
         env:
-          FW_VERSION: ${{ inputs.version }}
+          FW_VERSION: ${{ steps.ver.outputs.version }}
           FW_CHANGELOG: ${{ inputs.changelog }}
           ZWRT_REF: ${{ inputs.custom_ref != '' && inputs.custom_ref || inputs.zwrt_ref }}
         run: |
@@ -100,37 +110,54 @@ jobs:
           EOF
           cp out/VERSION.txt out/CHANGELOG.txt
 
+      - name: Rename firmware files with version
+        env:
+          VERSION: ${{ steps.ver.outputs.version }}
+        run: |
+          cd out
+          mv sk-d849n-zwrt-initramfs.itb "sk-d849n-zwrt-${VERSION}-initramfs.itb"
+          mv sk-d849n-zwrt-sysupgrade.bin "sk-d849n-zwrt-${VERSION}-sysupgrade.bin"
+          mv sk-d849n-zwrt.manifest "sk-d849n-zwrt-${VERSION}.manifest"
+          mv VERSION.txt "sk-d849n-zwrt-${VERSION}-VERSION.txt"
+          mv CHANGELOG.txt "sk-d849n-zwrt-${VERSION}-CHANGELOG.txt"
+          mv BASELINE.txt "sk-d849n-zwrt-${VERSION}-BASELINE.txt"
+          rm -f SHA256SUMS
+          ls -lh
+
       - name: Refresh SHA256SUMS (include version & changelog)
+        env:
+          VERSION: ${{ steps.ver.outputs.version }}
         run: |
           cd out
           sha256sum \
-            sk-d849n-zwrt-initramfs.itb \
-            sk-d849n-zwrt-sysupgrade.bin \
-            sk-d849n-zwrt.manifest \
-            VERSION.txt \
-            CHANGELOG.txt \
-            BASELINE.txt > SHA256SUMS
+            "sk-d849n-zwrt-${VERSION}-initramfs.itb" \
+            "sk-d849n-zwrt-${VERSION}-sysupgrade.bin" \
+            "sk-d849n-zwrt-${VERSION}.manifest" \
+            "sk-d849n-zwrt-${VERSION}-VERSION.txt" \
+            "sk-d849n-zwrt-${VERSION}-CHANGELOG.txt" \
+            "sk-d849n-zwrt-${VERSION}-BASELINE.txt" \
+            > "sk-d849n-zwrt-${VERSION}-SHA256SUMS"
 
       - name: Upload build artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: SK-D849N-ZWRT-${{ inputs.version }}
+          name: SK-D849N-ZWRT-${{ steps.ver.outputs.version }}
           path: |
-            out/sk-d849n-zwrt-initramfs.itb
-            out/sk-d849n-zwrt-sysupgrade.bin
-            out/sk-d849n-zwrt.manifest
-            out/VERSION.txt
-            out/CHANGELOG.txt
-            out/BASELINE.txt
-            out/SHA256SUMS
+            out/sk-d849n-zwrt-${{ steps.ver.outputs.version }}-initramfs.itb
+            out/sk-d849n-zwrt-${{ steps.ver.outputs.version }}-sysupgrade.bin
+            out/sk-d849n-zwrt-${{ steps.ver.outputs.version }}.manifest
+            out/sk-d849n-zwrt-${{ steps.ver.outputs.version }}-VERSION.txt
+            out/sk-d849n-zwrt-${{ steps.ver.outputs.version }}-CHANGELOG.txt
+            out/sk-d849n-zwrt-${{ steps.ver.outputs.version }}-BASELINE.txt
+            out/sk-d849n-zwrt-${{ steps.ver.outputs.version }}-SHA256SUMS
 
       - name: Create/Update GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ inputs.version }}
-          name: SK-D849N ZWRT ${{ inputs.version }}
+          tag_name: ${{ steps.ver.outputs.version }}
+          name: SK-D849N ZWRT ${{ steps.ver.outputs.version }}
           body: |
-            ## SK-D849N ZWRT 固件 ${{ inputs.version }}
+            ## SK-D849N ZWRT 固件 ${{ steps.ver.outputs.version }}
 
             ### 本次修改内容
             ${{ inputs.changelog }}
@@ -145,10 +172,10 @@ jobs:
             各文件 SHA256 见附件 SHA256SUMS。
             刷机：不保留配置，使用 sysupgrade.bin；救砖用 initramfs.itb。
           files: |
-            out/sk-d849n-zwrt-initramfs.itb
-            out/sk-d849n-zwrt-sysupgrade.bin
-            out/sk-d849n-zwrt.manifest
-            out/VERSION.txt
-            out/CHANGELOG.txt
-            out/BASELINE.txt
-            out/SHA256SUMS
+            out/sk-d849n-zwrt-${{ steps.ver.outputs.version }}-initramfs.itb
+            out/sk-d849n-zwrt-${{ steps.ver.outputs.version }}-sysupgrade.bin
+            out/sk-d849n-zwrt-${{ steps.ver.outputs.version }}.manifest
+            out/sk-d849n-zwrt-${{ steps.ver.outputs.version }}-VERSION.txt
+            out/sk-d849n-zwrt-${{ steps.ver.outputs.version }}-CHANGELOG.txt
+            out/sk-d849n-zwrt-${{ steps.ver.outputs.version }}-BASELINE.txt
+            out/sk-d849n-zwrt-${{ steps.ver.outputs.version }}-SHA256SUMS
