@@ -85,6 +85,7 @@ jobs:
       - name: Build ZWRT Linux 7.3.7 firmware for SK-D849N
         env:
           ZWRT_REF: ${{ inputs.custom_ref != '' && inputs.custom_ref || inputs.zwrt_ref }}
+          FW_VERSION: ${{ steps.ver.outputs.version }}
         run: |
           echo "==> Selected ZWRT baseline ref: $ZWRT_REF"
           chmod +x scripts/build-zwrt.sh
