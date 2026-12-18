@@ -39,7 +39,7 @@ jobs:
           VARIANTS: ${{ inputs.variants }}
         run: |
           python3 - <<'EOF' >> "$GITHUB_OUTPUT"
-          import json, os
+          import json, os, sys
           items = [{'id': 'w01', 'short': '558dbb5521', 'sha': '558dbb5521afe941f24681e16a3c24173df23cb2', 'date': '2026-12-13 21:14', 'title': 'mt76: mt7915: isolate 802.11s MESH_POINT from ZTE 0-CPU WOE'}, {'id': 'w02', 'short': '58810d9507', 'sha': '58810d9507e933290342e969cd9d8fac4352af1b', 'date': '2026-12-13 22:43', 'title': 'base-files, wifi-scripts: board.json serialize/validate (#218) + preinit jshn env cleanup (#213)'}, {'id': 'w03', 'short': '67b6314683', 'sha': '67b631468394aa6d0ad46f1a589e4d2e27eb5e3f', 'date': '2026-12-14 11:59', 'title': 'mt76: fix RCU STA/VIF teardown skb UAF and harden ZTE WOE concurrency (#203)'}, {'id': 'w04', 'short': 'c61823adda', 'sha': 'c61823adda2e8ead22b3ec0c565c3bd4ea0ba79c', 'date': '2026-12-14 23:47', 'title': 'zte, mt76: harden IDM RX page posting, WOE BA sync, and rapid WCID reuse (#228)'}, {'id': 'w05', 'short': 'b63660f05d', 'sha': 'b63660f05d0f7777f9363138843cc22bbe157e4c', 'date': '2026-12-15 00:10', 'title': 'mt76, zte: re-enable CONFIG_MT76_LEDS on Linux 7.3 (phy0tpt/phy1tpt) and bind F7615MV30 WLAN LED'}, {'id': 'w06', 'short': '2f5be3caff', 'sha': '2f5be3caff86eef9bfb631d094a01632f905c887', 'date': '2026-12-15 12:40', 'title': 'mt76: mt7915: fix ZTE WOE 0-CPU TX A-MPDU BA lockout and full-TID aggregation (#190)'}, {'id': 'w07', 'short': '38c5ff5ef4', 'sha': '38c5ff5ef49e7b6f57ac99f7b29ca8f1f258f0ae', 'date': '2026-12-15 12:40', 'title': 'zte, mt76: harden MT7916 silicon contract & 0-CPU WOE token/TKPLA/DMA invariants'}, {'id': 'w08', 'short': '85b130b6fa', 'sha': '85b130b6fa00439f354bc17342e675c23a763970', 'date': '2026-12-15 12:40', 'title': 'mt76, zte: fold PR #238 DBDC/WCID/WOE trap & OEM STA/BA order fixes with hardening (#228)'}, {'id': 'w09', 'short': 'c3ecf5b746', 'sha': 'c3ecf5b746094b7999aa29c7664b3610cce90aa0', 'date': '2026-12-15 18:40', 'title': 'zte: pin mt76-tx kthreads across packet-steering reloads and fix fw4 hotplug race (#251)'}]
           raw = os.environ.get('VARIANTS', '').replace(' ', '')
           sel = [x for x in raw.split(',') if x]
@@ -51,7 +51,7 @@ jobs:
               items = [x for x in items if x['id'] in sel]
           print('matrix=' + json.dumps({'include': items}))
           print('count=' + str(len(items)))
-          print('Selected variants: ' + ','.join(x['id'] for x in items))
+          print('Selected variants: ' + ','.join(x['id'] for x in items), file=sys.stderr)
           EOF
 
   build-wireless:
