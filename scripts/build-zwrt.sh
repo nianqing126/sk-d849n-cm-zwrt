@@ -138,22 +138,39 @@ if [ -n "${FW_VARIANT_ID:-}" ]; then
         echo "BUILD_TIME=$(date -u '+%Y-%m-%d %H:%M:%S UTC')"
     } > "$VARIANT_FILE"
     echo "    variant marker: $VARIANT_FILE"
+fi
 
-    # Embed variant id + build time into release metadata so LuCI's
-    # "Firmware Version" (boardinfo.release.description) differs per variant
-    # without shipping variant-specific static JS files.
-    BUILD_STAMP="$(TZ=Asia/Shanghai date '+%Y-%m-%d %H:%M') CST"
-    VARIANT_LABEL="${FW_VARIANT_ID}-${FW_VARIANT_SHORT:-}"
-    RELEASE_T="$WORK_DIR/package/base-files/files/etc/openwrt_release"
-    if [ -f "$RELEASE_T" ]; then
-        sed -i "s|^\(DISTRIB_DESCRIPTION='.*\)'\$|\1 (Build ${BUILD_STAMP} / ${VARIANT_LABEL})'|" "$RELEASE_T"
-        echo "    release description: $RELEASE_T"
+# Embed build date/time (and variant id when present) into release metadata
+# so LuCI's "Firmware Version" (boardinfo.release.description) shows when the
+# firmware was built. When the workflow passes FW_VERSION=vYYYYMMDD-HHMM,
+# reuse that exact timestamp so page text matches the firmware filename.
+BUILD_STAMP="$(TZ=Asia/Shanghai date '+%Y-%m-%d %H:%M') CST"
+if [[ "${FW_VERSION:-}" =~ ^v([0-9]{4})([0-9]{2})([0-9]{2})-([0-9]{2})([0-9]{2})$ ]]; then
+    BUILD_STAMP="${BASH_REMATCH[1]}-${BASH_REMATCH[2]}-${BASH_REMATCH[3]} ${BASH_REMATCH[4]}:${BASH_REMATCH[5]} CST"
+fi
+BUILD_LABEL="Build ${BUILD_STAMP}"
+if [ -n "${FW_VARIANT_ID:-}" ]; then
+    BUILD_LABEL="${BUILD_LABEL} / ${FW_VARIANT_ID}-${FW_VARIANT_SHORT:-}"
+fi
+RELEASE_T="$WORK_DIR/package/base-files/files/etc/openwrt_release"
+if [ -f "$RELEASE_T" ]; then
+    if grep -q '(Build ' "$RELEASE_T"; then
+        echo "    release description already contains Build tag, skip"
+    else
+        sed -i "s|^\(DISTRIB_DESCRIPTION='.*\)'\$|\1 (${BUILD_LABEL})'|" "$RELEASE_T"
+        echo "    release description: $RELEASE_T (${BUILD_LABEL})"
     fi
-    OSREL_T="$WORK_DIR/package/base-files/files/usr/lib/os-release"
-    if [ -f "$OSREL_T" ]; then
-        sed -i "s|^\(OPENWRT_RELEASE=.*\)\"\$|\1 (Build ${BUILD_STAMP} / ${VARIANT_LABEL})\"|" "$OSREL_T"
-        grep -q '^ZWRT_VARIANT=' "$OSREL_T" || printf 'ZWRT_VARIANT="%s"\n' "$VARIANT_LABEL" >> "$OSREL_T"
-        echo "    release metadata: $OSREL_T"
+fi
+OSREL_T="$WORK_DIR/package/base-files/files/usr/lib/os-release"
+if [ -f "$OSREL_T" ]; then
+    if grep -q '(Build ' "$OSREL_T"; then
+        echo "    release metadata already contains Build tag, skip"
+    else
+        sed -i "s|^\(OPENWRT_RELEASE=.*\)\"\$|\1 (${BUILD_LABEL})\"|" "$OSREL_T"
+        echo "    release metadata: $OSREL_T (${BUILD_LABEL})"
+    fi
+    if [ -n "${FW_VARIANT_ID:-}" ] && ! grep -q '^ZWRT_VARIANT=' "$OSREL_T"; then
+        printf 'ZWRT_VARIANT="%s-%s"\n' "$FW_VARIANT_ID" "${FW_VARIANT_SHORT:-}" >> "$OSREL_T"
     fi
 fi
 
