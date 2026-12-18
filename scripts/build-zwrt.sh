@@ -54,19 +54,44 @@ echo "==> Checking out ZWRT commit $ZWRT_COMMIT ..."
 git -C "$WORK_DIR" checkout -f "$ZWRT_COMMIT"
 git -C "$WORK_DIR" clean -fd -e dl -e .ccache
 
-# Workaround for upstream issue #297: after the 12-18 WOE crash fixes the
-# hardware WOE path still leaves Wi-Fi uplink silently stalled
-# (up_ppu_pkts=0, client associated but no data). Default the mt7915e
-# zte_woe_en parameter to false so Wi-Fi uses Linux software forwarding.
-# Set ZWRT_WOE_ENABLE=1 to opt back into hardware WOE.
+# Fix for upstream issue #297: after the 12-18 WOE crash fixes the
+# hardware WOE path still leaves Wi-Fi uplink silently stalled (client
+# associated, DHCP works, but no payload data). Keep WOE 0-CPU hardware
+# offload armed (mt7915e zte_woe_en stays true), but skip the ZX279133
+# hardware BA Reorder engine, which parks WOE RX frames without releasing
+# them. WOE frames then go through the PPU D-16b path in arrival order
+# and mac80211 handles BA reordering in software.
+# Set ZWRT_KEEP_HW_REORDER=1 to restore the upstream hardware BA Reorder.
 WOE_PATCH="$WORK_DIR/package/kernel/mt76/patches/200-zte-mt7915-woe-0cpu-offload.patch"
-if [ "${ZWRT_WOE_ENABLE:-0}" != "1" ] && [ -f "$WOE_PATCH" ]; then
-    if grep -q '^+static bool zte_woe_en = true;' "$WOE_PATCH"; then
-        sed -i 's/^+static bool zte_woe_en = true;$/+static bool zte_woe_en = false;/' "$WOE_PATCH"
-        echo "==> WOE workaround (#297): zte_woe_en default -> false (software Wi-Fi forwarding)"
-    else
-        echo "    NOTE: zte_woe_en default line not found (upstream may have changed)"
-    fi
+if [ "${ZWRT_KEEP_HW_REORDER:-0}" != "1" ] && [ -f "$WOE_PATCH" ]; then
+    python3 - "$WOE_PATCH" <<'PYEOF_WOE'
+import sys
+path = sys.argv[1]
+with open(path, "r", encoding="utf-8") as f:
+    src = f.read()
+old = (
+    "+\tif (!zte_woe_reorder_init(true, ZTE_WOE_REORDER_DEFAULT_BAIDS))\n"
+    "+\t\tctx->reorder_ready = true;\n"
+)
+new = (
+    "+\t/*\n"
+    "+\t * #297 mitigation: keep WOE 0-CPU offload armed, skip the\n"
+    "+\t * ZX279133 hardware BA Reorder engine (it stalls RX frames\n"
+    "+\t * without releasing them). WOE frames use the PPU D-16b path\n"
+    "+\t * in arrival order; mac80211 handles BA reorder in software.\n"
+    "+\t */\n"
+    "+\tif (!zte_woe_reorder_init(false, 0U))\n"
+    "+\t\tctx->reorder_ready = false;\n"
+)
+if old in src:
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(src.replace(old, new, 1))
+    print("==> WOE #297 fix: zte_woe_en stays true, HW BA reorder disabled")
+elif new in src:
+    print("==> WOE #297 fix: already applied")
+else:
+    print("    NOTE: reorder_init hook text not found (upstream may have changed)")
+PYEOF_WOE
 fi
 
 # Record the exact baseline used into out/ for traceability.
