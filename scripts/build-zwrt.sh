@@ -54,6 +54,21 @@ echo "==> Checking out ZWRT commit $ZWRT_COMMIT ..."
 git -C "$WORK_DIR" checkout -f "$ZWRT_COMMIT"
 git -C "$WORK_DIR" clean -fd -e dl -e .ccache
 
+# Workaround for upstream issue #297: after the 12-18 WOE crash fixes the
+# hardware WOE path still leaves Wi-Fi uplink silently stalled
+# (up_ppu_pkts=0, client associated but no data). Default the mt7915e
+# zte_woe_en parameter to false so Wi-Fi uses Linux software forwarding.
+# Set ZWRT_WOE_ENABLE=1 to opt back into hardware WOE.
+WOE_PATCH="$WORK_DIR/package/kernel/mt76/patches/200-zte-mt7915-woe-0cpu-offload.patch"
+if [ "${ZWRT_WOE_ENABLE:-0}" != "1" ] && [ -f "$WOE_PATCH" ]; then
+    if grep -q '^+static bool zte_woe_en = true;' "$WOE_PATCH"; then
+        sed -i 's/^+static bool zte_woe_en = true;$/+static bool zte_woe_en = false;/' "$WOE_PATCH"
+        echo "==> WOE workaround (#297): zte_woe_en default -> false (software Wi-Fi forwarding)"
+    else
+        echo "    NOTE: zte_woe_en default line not found (upstream may have changed)"
+    fi
+fi
+
 # Record the exact baseline used into out/ for traceability.
 mkdir -p "$OUT_DIR"
 echo "ZWRT_REF=$ZWRT_REF" > "$OUT_DIR/BASELINE.txt"
