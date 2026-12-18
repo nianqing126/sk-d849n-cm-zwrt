@@ -8,10 +8,14 @@ name: Build SK-D849N ZWRT - 9 Wireless Commits (Matrix)
 on:
   workflow_dispatch:
     inputs:
-      release_tag:
-        description: 'GitHub Release 标签（9 个版本合并到一个 Release）'
+      variants:
+        description: '只编译指定变体，逗号分隔且不要空格（如 w02 或 w02,w03）；留空则编译全部 9 个'
         required: false
-        default: 'wireless-9commits-20261217'
+        default: ''
+      release_tag:
+        description: 'GitHub Release 标签'
+        required: false
+        default: 'wireless-9commits-20261218-w02fix'
       publish_release:
         description: '构建完成后创建 GitHub Release（取消勾选则只上传 Actions artifacts）'
         required: false
@@ -22,60 +26,43 @@ permissions:
   contents: write
 
 jobs:
+  prepare:
+    name: Prepare matrix
+    runs-on: ubuntu-24.04
+    outputs:
+      matrix: ${{ steps.gen.outputs.matrix }}
+      count: ${{ steps.gen.outputs.count }}
+    steps:
+      - name: Generate build matrix
+        id: gen
+        env:
+          VARIANTS: ${{ inputs.variants }}
+        run: |
+          python3 - <<'EOF' >> "$GITHUB_OUTPUT"
+          import json, os
+          items = [{'id': 'w01', 'short': '558dbb5521', 'sha': '558dbb5521afe941f24681e16a3c24173df23cb2', 'date': '2026-12-13 21:14', 'title': 'mt76: mt7915: isolate 802.11s MESH_POINT from ZTE 0-CPU WOE'}, {'id': 'w02', 'short': '58810d9507', 'sha': '58810d9507e933290342e969cd9d8fac4352af1b', 'date': '2026-12-13 22:43', 'title': 'base-files, wifi-scripts: board.json serialize/validate (#218) + preinit jshn env cleanup (#213)'}, {'id': 'w03', 'short': '67b6314683', 'sha': '67b631468394aa6d0ad46f1a589e4d2e27eb5e3f', 'date': '2026-12-14 11:59', 'title': 'mt76: fix RCU STA/VIF teardown skb UAF and harden ZTE WOE concurrency (#203)'}, {'id': 'w04', 'short': 'c61823adda', 'sha': 'c61823adda2e8ead22b3ec0c565c3bd4ea0ba79c', 'date': '2026-12-14 23:47', 'title': 'zte, mt76: harden IDM RX page posting, WOE BA sync, and rapid WCID reuse (#228)'}, {'id': 'w05', 'short': 'b63660f05d', 'sha': 'b63660f05d0f7777f9363138843cc22bbe157e4c', 'date': '2026-12-15 00:10', 'title': 'mt76, zte: re-enable CONFIG_MT76_LEDS on Linux 7.3 (phy0tpt/phy1tpt) and bind F7615MV30 WLAN LED'}, {'id': 'w06', 'short': '2f5be3caff', 'sha': '2f5be3caff86eef9bfb631d094a01632f905c887', 'date': '2026-12-15 12:40', 'title': 'mt76: mt7915: fix ZTE WOE 0-CPU TX A-MPDU BA lockout and full-TID aggregation (#190)'}, {'id': 'w07', 'short': '38c5ff5ef4', 'sha': '38c5ff5ef49e7b6f57ac99f7b29ca8f1f258f0ae', 'date': '2026-12-15 12:40', 'title': 'zte, mt76: harden MT7916 silicon contract & 0-CPU WOE token/TKPLA/DMA invariants'}, {'id': 'w08', 'short': '85b130b6fa', 'sha': '85b130b6fa00439f354bc17342e675c23a763970', 'date': '2026-12-15 12:40', 'title': 'mt76, zte: fold PR #238 DBDC/WCID/WOE trap & OEM STA/BA order fixes with hardening (#228)'}, {'id': 'w09', 'short': 'c3ecf5b746', 'sha': 'c3ecf5b746094b7999aa29c7664b3610cce90aa0', 'date': '2026-12-15 18:40', 'title': 'zte: pin mt76-tx kthreads across packet-steering reloads and fix fw4 hotplug race (#251)'}]
+          raw = os.environ.get('VARIANTS', '').replace(' ', '')
+          sel = [x for x in raw.split(',') if x]
+          if sel:
+              known = {x['id'] for x in items}
+              missing = sorted(set(sel) - known)
+              if missing:
+                  raise SystemExit('unknown variants: ' + ','.join(missing))
+              items = [x for x in items if x['id'] in sel]
+          print('matrix=' + json.dumps({'include': items}))
+          print('count=' + str(len(items)))
+          print('Selected variants: ' + ','.join(x['id'] for x in items))
+          EOF
+
   build-wireless:
     name: Build ${{ matrix.id }} ${{ matrix.short }}
+    needs: prepare
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     strategy:
-      fail-fast: false          # 某个版本失败不影响其他 8 个
-      max-parallel: 9           # 9 个版本同时编译
-      matrix:
-        include:
-          - id: w01
-            short: 558dbb5521
-            sha: 558dbb5521afe941f24681e16a3c24173df23cb2
-            date: '2026-12-13 21:14'
-            title: 'mt76: mt7915: isolate 802.11s MESH_POINT from ZTE 0-CPU WOE'
-          - id: w02
-            short: b245a31032
-            sha: b245a3103201aec4c4713318cd8fddb9fa9ba53e
-            date: '2026-12-13 22:43'
-            title: 'base-files, wifi-scripts: serialize /etc/board.json updates and validate model/network (#218)'
-          - id: w03
-            short: 67b6314683
-            sha: 67b631468394aa6d0ad46f1a589e4d2e27eb5e3f
-            date: '2026-12-14 11:59'
-            title: 'mt76: fix RCU STA/VIF teardown skb UAF and harden ZTE WOE concurrency (#203)'
-          - id: w04
-            short: c61823adda
-            sha: c61823adda2e8ead22b3ec0c565c3bd4ea0ba79c
-            date: '2026-12-14 23:47'
-            title: 'zte, mt76: harden IDM RX page posting, WOE BA sync, and rapid WCID reuse (#228)'
-          - id: w05
-            short: b63660f05d
-            sha: b63660f05d0f7777f9363138843cc22bbe157e4c
-            date: '2026-12-15 00:10'
-            title: 'mt76, zte: re-enable CONFIG_MT76_LEDS on Linux 7.3 (phy0tpt/phy1tpt) and bind F7615MV30 WLAN LED'
-          - id: w06
-            short: 2f5be3caff
-            sha: 2f5be3caff86eef9bfb631d094a01632f905c887
-            date: '2026-12-15 12:40'
-            title: 'mt76: mt7915: fix ZTE WOE 0-CPU TX A-MPDU BA lockout and full-TID aggregation (#190)'
-          - id: w07
-            short: 38c5ff5ef4
-            sha: 38c5ff5ef49e7b6f57ac99f7b29ca8f1f258f0ae
-            date: '2026-12-15 12:40'
-            title: 'zte, mt76: harden MT7916 silicon contract & 0-CPU WOE token/TKPLA/DMA invariants'
-          - id: w08
-            short: 85b130b6fa
-            sha: 85b130b6fa00439f354bc17342e675c23a763970
-            date: '2026-12-15 12:40'
-            title: 'mt76, zte: fold PR #238 DBDC/WCID/WOE trap & OEM STA/BA order fixes with hardening (#228)'
-          - id: w09
-            short: c3ecf5b746
-            sha: c3ecf5b746094b7999aa29c7664b3610cce90aa0
-            date: '2026-12-15 18:40'
-            title: 'zte: pin mt76-tx kthreads across packet-steering reloads and fix fw4 hotplug race (#251)'
+      fail-fast: false
+      max-parallel: 9
+      matrix: ${{ fromJSON(needs.prepare.outputs.matrix) }}
 
     steps:
       - name: Checkout repository
@@ -149,7 +136,7 @@ jobs:
             echo "CommitDate: ${VAR_DATE}"
             echo "Title     : ${VAR_TITLE}"
             echo "BuildDate : $(date -u '+%Y-%m-%d %H:%M:%S UTC')"
-            echo "Kernel    : Linux 7.3.7"
+            echo "Kernel    : Linux 7.3.8"
             echo "Target    : zte/zx279133 (Skyworth SK-D849N)"
             echo "Features  : WOE/WED offload, IPTV, SQM, UPnP, dual-core IRQ/RPS tuning"
             echo
@@ -176,7 +163,7 @@ jobs:
           if-no-files-found: error
 
   publish-release:
-    name: Publish Release (9 variants)
+    name: Publish Release (selected variants)
     needs: build-wireless
     if: ${{ inputs.publish_release == true }}
     runs-on: ubuntu-24.04
@@ -195,17 +182,21 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ inputs.release_tag }}
-          name: SK-D849N ZWRT 无线提交对比版（w01-w09）
+          name: SK-D849N ZWRT 无线提交对比版
           body: |
-            ## SK-D849N ZWRT 无线 / WOE 提交对比版（9 个版本）
+            ## SK-D849N ZWRT 无线 / WOE 提交对比版
 
-            基于 `272deb42d7` 之后的 9 个无线相关提交分别编译，固件文件按 **编号 + 短哈希** 区分：
-            `sk-d849n-zwrt-<编号>-<短哈希>-sysupgrade.bin`（如 `sk-d849n-zwrt-w06-2f5be3caff-sysupgrade.bin`）。
+            > 本 Release 仅包含本次 workflow 实际编译的变体（默认全部 9 个；通过 `variants` 参数可只编译子集，例如 `w02`）。
+
+            基于 `272deb42d7` 之后的无线相关提交分别编译，固件文件按 **编号 + 短哈希** 区分：
+            `sk-d849n-zwrt-<编号>-<短哈希>-sysupgrade.bin`（如 `sk-d849n-zwrt-w02-58810d9507-sysupgrade.bin`）。
+
+            **2026-12-18 修正**：w02 原提交 `b245a31032` 缺少配套的 preinit jshn 清理修复（#213），首次启动会把 board.json 写成空对象导致无网络/无无线；现改用其直接子提交 `58810d9507`（含 #218 + #213）。
 
             | 编号 | 提交 | 时间 | 说明 | 固件前缀 |
             | --- | --- | --- | --- | --- |
             | w01 | `558dbb5521` | 2026-12-13 21:14 | mt76: mt7915: isolate 802.11s MESH_POINT from ZTE 0-CPU WOE | `sk-d849n-zwrt-w01-558dbb5521-*` |
-            | w02 | `b245a31032` | 2026-12-13 22:43 | base-files, wifi-scripts: serialize /etc/board.json updates and validate model/network (#218) | `sk-d849n-zwrt-w02-b245a31032-*` |
+            | w02 | `58810d9507` | 2026-12-13 22:43 | base-files: board.json serialize/validate (#218) + preinit jshn cleanup (#213) | `sk-d849n-zwrt-w02-58810d9507-*` |
             | w03 | `67b6314683` | 2026-12-14 11:59 | mt76: fix RCU STA/VIF teardown skb UAF and harden ZTE WOE concurrency (#203) | `sk-d849n-zwrt-w03-67b6314683-*` |
             | w04 | `c61823adda` | 2026-12-14 23:47 | zte, mt76: harden IDM RX page posting, WOE BA sync, and rapid WCID reuse (#228) | `sk-d849n-zwrt-w04-c61823adda-*` |
             | w05 | `b63660f05d` | 2026-12-15 00:10 | mt76, zte: re-enable CONFIG_MT76_LEDS on Linux 7.3 (phy0tpt/phy1tpt) and bind F7615MV30 WLAN LED | `sk-d849n-zwrt-w05-b63660f05d-*` |

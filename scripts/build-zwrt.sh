@@ -105,6 +105,23 @@ if [ -n "${FW_VARIANT_ID:-}" ]; then
         echo "BUILD_TIME=$(date -u '+%Y-%m-%d %H:%M:%S UTC')"
     } > "$VARIANT_FILE"
     echo "    variant marker: $VARIANT_FILE"
+
+    # Embed variant id + build time into release metadata so LuCI's
+    # "Firmware Version" (boardinfo.release.description) differs per variant
+    # without shipping variant-specific static JS files.
+    BUILD_STAMP="$(TZ=Asia/Shanghai date '+%Y-%m-%d %H:%M') CST"
+    VARIANT_LABEL="${FW_VARIANT_ID}-${FW_VARIANT_SHORT:-}"
+    RELEASE_T="$WORK_DIR/package/base-files/files/etc/openwrt_release"
+    if [ -f "$RELEASE_T" ]; then
+        sed -i "s|^\(DISTRIB_DESCRIPTION='.*\)'\$|\1 (Build ${BUILD_STAMP} / ${VARIANT_LABEL})'|" "$RELEASE_T"
+        echo "    release description: $RELEASE_T"
+    fi
+    OSREL_T="$WORK_DIR/package/base-files/files/usr/lib/os-release"
+    if [ -f "$OSREL_T" ]; then
+        sed -i "s|^\(OPENWRT_RELEASE=.*\)\"\$|\1 (Build ${BUILD_STAMP} / ${VARIANT_LABEL})\"|" "$OSREL_T"
+        grep -q '^ZWRT_VARIANT=' "$OSREL_T" || printf 'ZWRT_VARIANT="%s"\n' "$VARIANT_LABEL" >> "$OSREL_T"
+        echo "    release metadata: $OSREL_T"
+    fi
 fi
 
 # next already ships PCIe + pinctrl support (242-pci-zx279133-pcie.patch,
@@ -137,26 +154,6 @@ if [ -f "$IFACE_JS" ] && grep -q "proto_select.default = 'none';" "$IFACE_JS"; t
     echo "    OK: patched $IFACE_JS"
 else
     echo "    WARN: interfaces.js not found or upstream changed; skip patch (cosmetic only, safe)"
-fi
-
-# SK-D849N: append the build date/time to the END of LuCI "Firmware Version".
-# The value is rendered in luci-mod-status include/10_system.js as:
-#   [firmware, luciversion.branch].filter(Boolean).join(' / ')
-# Appending after that join keeps every original field intact. Cosmetic only.
-# CHANGED 2026-12-16: replaced the python heredoc with a sed one-liner so the
-# script has NO here-document; web-upload truncation can no longer break bash
-# parsing (the root cause of the 12-16 build failure).
-echo "==> Appending build date/time to LuCI Firmware Version..."
-STATUS_JS="$WORK_DIR/feeds/luci/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/10_system.js"
-BUILD_STAMP="$(TZ=Asia/Shanghai date '+%Y-%m-%d %H:%M') CST"
-if [ -n "${FW_VARIANT_ID:-}" ]; then
-    BUILD_STAMP="${BUILD_STAMP} · ${FW_VARIANT_ID}-${FW_VARIANT_SHORT:-}"
-fi
-if [ -f "$STATUS_JS" ] && grep -q "\[firmware, luciversion.branch\]" "$STATUS_JS"; then
-    sed -i "s|\[firmware, luciversion\.branch\]\.filter(Boolean)\.join(' / ')|& + ' (Build $BUILD_STAMP)'|" "$STATUS_JS"
-    echo "    OK: firmware version now ends with (Build $BUILD_STAMP)"
-else
-    echo "    WARN: 10_system.js render pattern not found or file missing; skip (cosmetic only)"
 fi
 
 echo "==> Configuring skyworth_sk-d849n..."
