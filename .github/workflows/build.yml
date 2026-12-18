@@ -14,7 +14,7 @@ on:
       zwrt_ref:
         description: 'ZWRT 基线（pinned=锁定稳定版 d3e73022 / latest=next 分支最新 / 也可直接填 commit SHA 或分支名）'
         required: true
-        default: 'pinned'
+        default: 'latest'
         type: choice
         options:
           - pinned
@@ -25,9 +25,9 @@ on:
         required: false
         default: ''
       version:
-        description: '版本号（用于固件文件名、固件包与 Release 名称，如 v3.0.2-20261213）'
-        required: true
-        default: 'v3.0.2'
+        description: '版本号（留空=自动使用编译时间，如 v20261218-2140，精确到分钟；用于固件文件名、固件包与 Release 名称）'
+        required: false
+        default: ''
       changelog:
         description: '本次修改内容（写入固件包内 CHANGELOG.txt，并作为 Release 说明）'
         required: true
@@ -48,7 +48,7 @@ jobs:
         env:
           RAW_VERSION: ${{ inputs.version }}
         run: |
-          V="${RAW_VERSION:-nightly-$(TZ=Asia/Shanghai date '+%Y%m%d-%H%M')}"
+          V="${RAW_VERSION:-v$(TZ=Asia/Shanghai date '+%Y%m%d-%H%M')}"
           V="$(printf '%s' "$V" | sed 's/[^A-Za-z0-9._-]/_/g')"
           echo "version=$V" >> "$GITHUB_OUTPUT"
           echo "Resolved firmware version: $V"
