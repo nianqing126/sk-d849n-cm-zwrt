@@ -54,14 +54,13 @@ echo "==> Checking out ZWRT commit $ZWRT_COMMIT ..."
 git -C "$WORK_DIR" checkout -f "$ZWRT_COMMIT"
 git -C "$WORK_DIR" clean -fd -e dl -e .ccache
 
-# Fix for upstream issue #297: after the 12-18 WOE crash fixes the
-# hardware WOE path still leaves Wi-Fi uplink silently stalled (client
-# associated, DHCP works, but no payload data). Keep WOE 0-CPU hardware
-# offload armed (mt7915e zte_woe_en stays true), but skip the ZX279133
-# hardware BA Reorder engine, which parks WOE RX frames without releasing
-# them. WOE frames then go through the PPU D-16b path in arrival order
-# and mac80211 handles BA reordering in software.
-# Set ZWRT_KEEP_HW_REORDER=1 to restore the upstream hardware BA Reorder.
+# Fix for upstream issue #297: keep WOE 0-CPU hardware offload armed
+# (mt7915e zte_woe_en stays true), but skip the ZX279133 hardware BA
+# Reorder engine which parks WOE RX frames without releasing them.
+# WOE frames use the PPU D-16b path in arrival order; mac80211 does BA
+# reordering in software. Set ZWRT_KEEP_HW_REORDER=1 to restore it.
+# NOTE: keep the replacement at exactly 2 lines so the added-file hunk
+# header (@@ -0,0 +1,N @@) in the 200 patch stays valid.
 WOE_PATCH="$WORK_DIR/package/kernel/mt76/patches/200-zte-mt7915-woe-0cpu-offload.patch"
 if [ "${ZWRT_KEEP_HW_REORDER:-0}" != "1" ] && [ -f "$WOE_PATCH" ]; then
     python3 - "$WOE_PATCH" <<'PYEOF_WOE'
@@ -74,13 +73,7 @@ old = (
     "+\t\tctx->reorder_ready = true;\n"
 )
 new = (
-    "+\t/*\n"
-    "+\t * #297 mitigation: keep WOE 0-CPU offload armed, skip the\n"
-    "+\t * ZX279133 hardware BA Reorder engine (it stalls RX frames\n"
-    "+\t * without releasing them). WOE frames use the PPU D-16b path\n"
-    "+\t * in arrival order; mac80211 handles BA reorder in software.\n"
-    "+\t */\n"
-    "+\tif (!zte_woe_reorder_init(false, 0U))\n"
+    "+\tif (!zte_woe_reorder_init(false, 0U)) /* #297: keep WOE, skip HW BA reorder */\n"
     "+\t\tctx->reorder_ready = false;\n"
 )
 if old in src:
