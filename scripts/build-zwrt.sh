@@ -8,12 +8,12 @@ OUT_DIR="${OUT_DIR:-$ROOT_DIR/out}"
 
 ZWRT_REPO="${ZWRT_REPO:-https://github.com/fxfall/ZWRT.git}"
 # ZWRT_REF selects which upstream baseline to build:
-#   pinned  -> the locked, known-good commit below (default, reproducible)
-#   latest  -> the current HEAD of the default 'next' branch
+#   latest  -> the current HEAD of the default 'next' branch (default)
+#   pinned  -> the locked, known-good commit below (opt-in, reproducible)
 #   <other> -> any commit SHA / branch / tag you pass explicitly
 # ZWRT_COMMIT is kept as the pinned value and as a manual override.
 ZWRT_PINNED_COMMIT="d3e73022c7eadf5e5f6b7bc523175f0337638af0"
-ZWRT_REF="${ZWRT_REF:-pinned}"
+ZWRT_REF="${ZWRT_REF:-latest}"
 JOBS="${JOBS:-$(nproc)}"
 
 mkdir -p "$(dirname "$WORK_DIR")" "$OUT_DIR"
