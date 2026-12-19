@@ -84,7 +84,7 @@ jobs:
 
       - name: Build ZWRT Linux 7.3.7 firmware for SK-D849N
         env:
-          ZWRT_REF: ${{ inputs.custom_ref != '' && inputs.custom_ref || inputs.zwrt_ref }}
+          ZWRT_REF: ${{ inputs.custom_ref != '' && inputs.custom_ref || inputs.zwrt_ref || 'latest' }}
           FW_VERSION: ${{ steps.ver.outputs.version }}
         run: |
           echo "==> Selected ZWRT baseline ref: $ZWRT_REF"
@@ -95,7 +95,7 @@ jobs:
         env:
           FW_VERSION: ${{ steps.ver.outputs.version }}
           FW_CHANGELOG: ${{ inputs.changelog }}
-          ZWRT_REF: ${{ inputs.custom_ref != '' && inputs.custom_ref || inputs.zwrt_ref }}
+          ZWRT_REF: ${{ inputs.custom_ref != '' && inputs.custom_ref || inputs.zwrt_ref || 'latest' }}
         run: |
           cat > out/VERSION.txt <<EOF
           SK-D849N ZWRT Firmware
