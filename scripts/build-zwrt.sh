@@ -83,7 +83,10 @@ if old in src:
 elif new in src:
     print("==> WOE #297 fix: already applied")
 else:
-    print("    NOTE: reorder_init hook text not found (upstream may have changed)")
+    print("ERROR: #297 WOE reorder_init hook not found (upstream changed 200 patch).", file=sys.stderr)
+    print("       Refusing to build WOE-enabled kernel with broken HW BA reorder.", file=sys.stderr)
+    print("       Re-check 200-zte-mt7915-woe-0cpu-offload.patch or set ZWRT_KEEP_HW_REORDER=1 intentionally.", file=sys.stderr)
+    sys.exit(1)
 PYEOF_WOE
 fi
 
