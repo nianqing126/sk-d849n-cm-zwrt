@@ -54,27 +54,37 @@ echo "==> Checking out ZWRT commit $ZWRT_COMMIT ..."
 git -C "$WORK_DIR" checkout -f "$ZWRT_COMMIT"
 git -C "$WORK_DIR" clean -fd -e dl -e .ccache
 
-# Fix for upstream issue #297: keep WOE 0-CPU hardware offload armed
+# Issue #297 handling. DEFAULT: follow upstream (HW BA Reorder ON, relying on
+# upstream e8e63f4f56 reliability hardening). The optional block below, enabled
+# by ZWRT_KEEP_HW_REORDER=0, keeps WOE 0-CPU hardware offload armed
 # (mt7915e zte_woe_en stays true), but skip the ZX279133 hardware BA
 # Reorder engine which parks WOE RX frames without releasing them.
 # WOE frames use the PPU D-16b path in arrival order; mac80211 does BA
-# reordering in software. Set ZWRT_KEEP_HW_REORDER=1 to restore it.
-# NOTE: keep the replacement at exactly 2 lines so the added-file hunk
-# header (@@ -0,0 +1,N @@) in the 200 patch stays valid.
+# reordering in software. Set ZWRT_KEEP_HW_REORDER=0 to disable it.
+# NOTE: default now FOLLOWS upstream (HW BA Reorder stays ON) relying on
+# upstream e8e63f4f56 watchdog/telemetry. Set ZWRT_KEEP_HW_REORDER=0 to
+# disable HW BA Reorder. The replacement keeps exactly 5 lines so the
+# added-file hunk header (@@ -0,0 +1,N @@) in the 200 patch stays valid.
 WOE_PATCH="$WORK_DIR/package/kernel/mt76/patches/200-zte-mt7915-woe-0cpu-offload.patch"
-if [ "${ZWRT_KEEP_HW_REORDER:-0}" != "1" ] && [ -f "$WOE_PATCH" ]; then
+if [ "${ZWRT_KEEP_HW_REORDER:-1}" != "1" ] && [ -f "$WOE_PATCH" ]; then
     python3 - "$WOE_PATCH" <<'PYEOF_WOE'
 import sys
 path = sys.argv[1]
 with open(path, "r", encoding="utf-8") as f:
     src = f.read()
 old = (
-    "+\tif (!zte_woe_reorder_init(true, ZTE_WOE_REORDER_DEFAULT_BAIDS))\n"
+    "+\tif (!zte_woe_reorder_init(true,\n"
+    "+\t\t\t\t  totalram_pages() <= MT7915_ZTE_WOE_LOWMEM_PAGES ?\n"
+    "+\t\t\t\t  ZTE_WOE_REORDER_DEFAULT_BAIDS :\n"
+    "+\t\t\t\t  ZTE_WOE_REORDER_MAX_BAIDS))\n"
     "+\t\tctx->reorder_ready = true;\n"
 )
 new = (
     "+\tif (!zte_woe_reorder_init(false, 0U)) /* #297: keep WOE, skip HW BA reorder */\n"
     "+\t\tctx->reorder_ready = false;\n"
+    "+\t\t/* upstream dynamic BAID selection removed for #297 */\n"
+    "+\t\t/* (kept 5 lines to preserve new-file hunk line count) */\n"
+    "+\t\t(void)0;\n"
 )
 if old in src:
     with open(path, "w", encoding="utf-8") as f:
@@ -85,7 +95,7 @@ elif new in src:
 else:
     print("ERROR: #297 WOE reorder_init hook not found (upstream changed 200 patch).", file=sys.stderr)
     print("       Refusing to build WOE-enabled kernel with broken HW BA reorder.", file=sys.stderr)
-    print("       Re-check 200-zte-mt7915-woe-0cpu-offload.patch or set ZWRT_KEEP_HW_REORDER=1 intentionally.", file=sys.stderr)
+    print("       Re-check 200-zte-mt7915-woe-0cpu-offload.patch or check upstream 200 patch anchor.", file=sys.stderr)
     sys.exit(1)
 PYEOF_WOE
 fi
