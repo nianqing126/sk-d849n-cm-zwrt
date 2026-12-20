@@ -30,3 +30,9 @@ CONFIG_PACKAGE_miniupnpd-nftables=y
 # 注意:argon 自带 uci-defaults(30_luci-theme-argon)在首次启动会设其为默认;
 # 若需保持原默认(bootstrap),见打包内"可选-如需保持原默认"目录的脚本。
 CONFIG_PACKAGE_luci-theme-argon=y
+
+# --- ZWRT Mesh(自带 zte-meshd 依赖及中文,package/zte/luci-app-zte-mesh) ---
+CONFIG_PACKAGE_luci-app-zte-mesh=y
+
+# --- FlowProxy(package/fxfall/luci-app-flowproxy,自带中文语言包) ---
+CONFIG_PACKAGE_luci-app-flowproxy=y
