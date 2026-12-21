@@ -39,6 +39,13 @@ permissions:
 jobs:
   build-firmware:
     runs-on: ubuntu-24.04
+    env:
+      # 按编译器内容哈希校验，避免 CI 每次重建 toolchain 时间戳变化导致 ccache 缓存失效
+      CCACHE_COMPILERCHECK: content
+      CCACHE_SLOPPINESS: file_macro,locale,time_macros
+      # 单份缓存上限 4G，避免撞上 GitHub 仓库免费 10GB 缓存总额
+      CCACHE_MAXSIZE: 4G
+      CCACHE_DIR: build/zwrt/.ccache
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -74,12 +81,16 @@ jobs:
             qemu-utils re2c rsync scons squashfs-tools subversion swig texinfo \
             uglifyjs upx-ucl unzip vim wget xmlto xxd zlib1g-dev zstd
 
-      - name: Cache ZWRT downloads
+      - name: Cache ZWRT downloads & ccache
         uses: actions/cache@v4
         with:
-          path: build/zwrt/dl
-          key: zwrt-dl-${{ hashFiles('scripts/build-zwrt.sh', 'zwrt/**') }}
+          path: |
+            build/zwrt/dl
+            build/zwrt/.ccache
+          key: zwrt-cache-${{ hashFiles('scripts/build-zwrt.sh', 'zwrt/**') }}-${{ github.run_id }}
           restore-keys: |
+            zwrt-cache-${{ hashFiles('scripts/build-zwrt.sh', 'zwrt/**') }}-
+            zwrt-cache-
             zwrt-dl-
 
       - name: Build ZWRT Linux 7.3.7 firmware for SK-D849N
@@ -89,7 +100,12 @@ jobs:
         run: |
           echo "==> Selected ZWRT baseline ref: $ZWRT_REF"
           chmod +x scripts/build-zwrt.sh
+          echo "===== ccache 构建前统计（重置计数）====="
+          mkdir -p build/zwrt/.ccache
+          ccache -z || true
           ./scripts/build-zwrt.sh
+          echo "===== ccache 命中率统计 ====="
+          ccache -s || true
 
       - name: Generate version & changelog file into firmware package
         env:
