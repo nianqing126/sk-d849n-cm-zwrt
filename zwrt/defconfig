@@ -37,6 +37,9 @@ CONFIG_PACKAGE_luci-app-zte-mesh=y
 # --- FlowProxy(package/fxfall/luci-app-flowproxy,自带中文语言包) ---
 CONFIG_PACKAGE_luci-app-flowproxy=y
 
+# --- NPU 超频(luci-app-zte-oc: ZX279133 NPU/CCI/NPPT 频率调节, LuCI 系统菜单可调) ---
+CONFIG_PACKAGE_luci-app-zte-oc=y
+
 # --- ccache 编译缓存加速(二次编译大幅提速;DEVEL 必须同时开启,否则 CCACHE 会被 make defconfig 静默清掉) ---
 CONFIG_DEVEL=y
 CONFIG_CCACHE=y

@@ -122,7 +122,7 @@ jobs:
           Commit    : ${{ github.sha }}
           Kernel    : Linux 7.3.7
           Target    : zte/zx279133 (Skyworth SK-D849N)
-          Features  : WOE/WED offload, IPTV, SQM, UPnP, dual-core IRQ/RPS tuning
+          Features  : WOE/WED offload, IPTV, SQM, UPnP, NPU OC, dual-core IRQ/RPS tuning
           ZWRT Base : $(grep '^ZWRT_COMMIT=' out/BASELINE.txt | cut -d= -f2 | cut -c1-12) ($ZWRT_REF)
           EOF
           cp out/VERSION.txt out/CHANGELOG.txt
@@ -182,6 +182,7 @@ jobs:
             ### 内置功能
             - WOE/WED 无线硬件卸载（mt7915e 0-CPU offload）
             - IPTV / 智能 SQM / UPnP（nftables 版）
+            - NPU 超频（luci-app-zte-oc，LuCI 系统菜单可调）
             - 官方 board.json 断电自愈修复
             - 双核 IRQ 亲和性 + RPS / Packet Steering 调优
 
